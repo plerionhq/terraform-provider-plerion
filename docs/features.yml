@@ -1,6 +1,5 @@
-# Features this service serves. Pulled into the platform registry daily and
-# inverted into the feature -> repos map (features/ in plerionhq/platform-registry).
-# Format: platform-registry standards/feature-declarations.md
+# Product features this repo serves, by feature id.
+# Read by Plerion's internal docs aggregation.
 features:
   - id: terraform-provider
     role: "Owner — the plerionhq/plerion Terraform provider, with its resources and data sources."
