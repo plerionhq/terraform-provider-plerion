@@ -1,0 +1,5 @@
+# Product features this repo serves, by feature id.
+# Read by Plerion's internal docs aggregation.
+features:
+  - id: terraform-provider
+    role: "Owner — the plerionhq/plerion Terraform provider, with its resources and data sources."
