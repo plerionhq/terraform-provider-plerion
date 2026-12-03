@@ -64,6 +64,17 @@ resource "plerion_aws_integration" "test" {
 `, roleARN, extra)
 }
 
+// checkOnlyCurrentNames fails if the provider sent cwppKMSAccessMode or used
+// the service account path without /aws, the names provider 0.2.0 sends.
+func checkOnlyCurrentNames(server *fakeapi.Server) resource.TestCheckFunc {
+	return func(_ *terraform.State) error {
+		if uses := server.EarlierNameUses(); uses != 0 {
+			return fmt.Errorf("%d requests used an earlier field name or path", uses)
+		}
+		return nil
+	}
+}
+
 func TestAWSIntegrationLifecycle(t *testing.T) {
 	server := newTestServer(t)
 	const address = "plerion_aws_integration.test"
@@ -106,6 +117,7 @@ func TestAWSIntegrationLifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(address, "kms_key_access_mode", "SELECTED_KEYS"),
 					resource.TestCheckResourceAttr(address, "instance_profile_arn", "arn:aws:iam::111111111111:instance-profile/PlerionInstanceProfile"),
 					checkAWSCounts(server, 1, 1, 0, 0),
+					checkOnlyCurrentNames(server),
 				),
 			},
 			{
@@ -156,6 +168,30 @@ func TestAWSIntegrationKeepsTheConsoleEnvironment(t *testing.T) {
 					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
 				Check: resource.TestCheckResourceAttr(address, "environment_id", "env-console"),
+			},
+		},
+	})
+}
+
+// Plerion may name a service account the customer runs CUSTOMER_MANAGED.
+// Configurations leave service_account_type out for that, so reading the value
+// must not show a change, which would replace the integration.
+func TestAWSIntegrationIgnoresCustomerManagedType(t *testing.T) {
+	server := newTestServer(t)
+	const address = "plerion_aws_integration.test"
+	config := integrationConfig(server, "arn:aws:iam::111111111111:role/PlerionRole", "")
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{Config: config},
+			{
+				PreConfig: func() { server.SetAWSIntegrationServiceAccountType("int-111111111111", "CUSTOMER_MANAGED") },
+				Config:    config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+				Check: resource.TestCheckNoResourceAttr(address, "service_account_type"),
 			},
 		},
 	})
@@ -379,6 +415,7 @@ func TestAWSServiceAccountAndRegion(t *testing.T) {
 					resource.TestCheckResourceAttr(region, "enabled", "false"),
 					resource.TestCheckResourceAttr(region, "template_version", "v1.4.1"),
 					checkAWSCounts(server, 0, 0, 1, 1),
+					checkOnlyCurrentNames(server),
 				),
 			},
 		},

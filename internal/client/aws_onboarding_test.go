@@ -65,7 +65,7 @@ func TestCreatingAServiceAccountIsNotRetried(t *testing.T) {
 
 func TestRegionPathIsEscaped(t *testing.T) {
 	apiClient := newTestClient(t, func(response http.ResponseWriter, request *http.Request) {
-		if request.URL.EscapedPath() != "/v1/tenant/service-accounts/123456789012/regions/a%2Fb" {
+		if request.URL.EscapedPath() != "/v1/tenant/service-accounts/aws/123456789012/regions/a%2Fb" {
 			t.Errorf("path = %q", request.URL.EscapedPath())
 		}
 		_, _ = response.Write([]byte(`{"data":{}}`))

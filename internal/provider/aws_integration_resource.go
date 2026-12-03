@@ -29,6 +29,9 @@ var (
 // Plerion removes an integration in the background, so delete waits for it.
 const integrationDeleteTimeout = 20 * time.Minute
 
+// customerManaged is how Plerion may name a service account you run yourself.
+const customerManaged = "CUSTOMER_MANAGED"
+
 // NewAWSIntegrationResource returns the plerion_aws_integration resource.
 func NewAWSIntegrationResource() resource.Resource {
 	return &awsIntegrationResource{}
@@ -161,7 +164,7 @@ func (r *awsIntegrationResource) Create(ctx context.Context, req resource.Create
 		Name:                        plan.Name.ValueString(),
 		EnvironmentID:               plan.EnvironmentID.ValueString(),
 		InstanceProfileARN:          plan.InstanceProfileARN.ValueString(),
-		CWPPKMSAccessMode:           plan.KMSKeyAccessMode.ValueString(),
+		KMSKeyAccessMode:            plan.KMSKeyAccessMode.ValueString(),
 		ServiceAccountID:            plan.ServiceAccountID.ValueString(),
 		ServiceAccountAccessRoleARN: plan.ServiceAccountAccessRoleARN.ValueString(),
 		ServiceAccountType:          plan.ServiceAccountType.ValueString(),
@@ -224,7 +227,7 @@ func (r *awsIntegrationResource) Update(ctx context.Context, req resource.Update
 	addIfChanged(changes, "name", plan.Name, state.Name)
 	addIfChanged(changes, "environmentId", plan.EnvironmentID, state.EnvironmentID)
 	addIfChanged(changes, "instanceProfileArn", plan.InstanceProfileARN, state.InstanceProfileARN)
-	addIfChanged(changes, "cwppKMSAccessMode", plan.KMSKeyAccessMode, state.KMSKeyAccessMode)
+	addIfChanged(changes, "kmsKeyAccessMode", plan.KMSKeyAccessMode, state.KMSKeyAccessMode)
 	addIfChanged(changes, "serviceAccountId", plan.ServiceAccountID, state.ServiceAccountID)
 	addIfChanged(changes, "serviceAccountAccessRoleArn", plan.ServiceAccountAccessRoleARN, state.ServiceAccountAccessRoleARN)
 
@@ -298,9 +301,15 @@ func (m *awsIntegrationModel) fromAPI(in *client.AWSIntegration) {
 	m.Name = types.StringValue(in.Name)
 	m.EnvironmentID = optionalString(in.EnvironmentID)
 	m.InstanceProfileARN = optionalString(in.InstanceProfileARN)
-	m.KMSKeyAccessMode = optionalString(in.CWPPKMSAccessMode)
+	m.KMSKeyAccessMode = optionalString(in.KMSKeyAccessMode)
 	m.ServiceAccountID = optionalString(in.ServiceAccountID)
 	m.ServiceAccountAccessRoleARN = optionalString(in.ServiceAccountAccessRoleARN)
-	m.ServiceAccountType = optionalString(in.ServiceAccountType)
+	// Plerion may name a service account you run yourself CUSTOMER_MANAGED.
+	// The attribute leaves that out, and a value here would replace the integration.
+	if in.ServiceAccountType == customerManaged {
+		m.ServiceAccountType = types.StringNull()
+	} else {
+		m.ServiceAccountType = optionalString(in.ServiceAccountType)
+	}
 	m.Status = types.StringValue(in.Status)
 }

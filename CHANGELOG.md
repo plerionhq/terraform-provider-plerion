@@ -1,3 +1,10 @@
+## 0.3.0 (Unreleased)
+
+NOTES:
+
+* `plerion_aws_integration` sends `kms_key_access_mode` to Plerion as `kmsKeyAccessMode`, and the service account resources call `/v1/tenant/service-accounts/aws`. These are the names in Plerion's API reference. Plerion still accepts the names 0.2.0 sends, so no configuration changes.
+* If Plerion reports an integration's service account as `CUSTOMER_MANAGED`, `service_account_type` stays unset, as it is in your configuration, and the integration isn't replaced.
+
 ## 0.2.0 (November 25, 2026)
 
 FEATURES:
