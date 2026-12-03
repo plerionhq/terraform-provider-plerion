@@ -36,11 +36,19 @@ type AWSIntegration struct {
 	EnvironmentID               string `json:"environmentId,omitempty"`
 	InstanceProfileARN          string `json:"instanceProfileArn,omitempty"`
 	KMSKeyAccessMode            string `json:"kmsKeyAccessMode,omitempty"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode,omitempty"`
 	ServiceAccountID            string `json:"serviceAccountId,omitempty"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn,omitempty"`
 	ServiceAccountType          string `json:"serviceAccountType,omitempty"`
 	Status                      string `json:"status"`
+}
+
+// published is the integration as Plerion answers any caller but provider
+// 0.2.x: a service account that isn't Plerion-managed is CUSTOMER_MANAGED.
+func (i AWSIntegration) published() AWSIntegration {
+	if i.ServiceAccountType == "" && i.ServiceAccountID != "" {
+		i.ServiceAccountType = "CUSTOMER_MANAGED"
+	}
+	return i
 }
 
 // ServiceAccount mirrors the API's AWS service account.
@@ -136,14 +144,6 @@ func (s *Server) SetAWSIntegrationEnvironment(id, environmentID string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.aws.integrations[id].EnvironmentID = environmentID
-}
-
-// SetAWSIntegrationServiceAccountType sets the service account type Plerion
-// returns for an integration, as if Plerion named it.
-func (s *Server) SetAWSIntegrationServiceAccountType(id, serviceAccountType string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.aws.integrations[id].ServiceAccountType = serviceAccountType
 }
 
 // FailAWSIntegrationDeletes makes Plerion's background deletion of an
@@ -307,7 +307,6 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 		EnvironmentID:               input.EnvironmentID,
 		InstanceProfileARN:          input.InstanceProfileARN,
 		KMSKeyAccessMode:            kmsKeyAccessMode,
-		CWPPKMSAccessMode:           kmsKeyAccessMode,
 		ServiceAccountID:            input.ServiceAccountID,
 		ServiceAccountAccessRoleARN: input.ServiceAccountAccessRoleARN,
 		ServiceAccountType:          input.ServiceAccountType,
@@ -317,7 +316,7 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 		integration.Name = accountID
 	}
 	s.aws.integrations[integration.IntegrationID] = &integration
-	writeData(response, http.StatusCreated, integration)
+	writeData(response, http.StatusCreated, integration.published())
 }
 
 func (s *Server) getAWSIntegration(response http.ResponseWriter, id string) {
@@ -331,7 +330,7 @@ func (s *Server) getAWSIntegration(response http.ResponseWriter, id string) {
 		delete(s.aws.integrations, id)
 		delete(s.aws.deleting, id)
 	}
-	writeData(response, http.StatusOK, integration)
+	writeData(response, http.StatusOK, integration.published())
 }
 
 func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http.Request, id string) {
@@ -360,7 +359,6 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 			return
 		}
 		integration.KMSKeyAccessMode = kmsKeyAccessMode
-		integration.CWPPKMSAccessMode = kmsKeyAccessMode
 		delete(changes, "kmsKeyAccessMode")
 		delete(changes, "cwppKMSAccessMode")
 	}
@@ -399,7 +397,7 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 			return
 		}
 	}
-	writeData(response, http.StatusOK, integration)
+	writeData(response, http.StatusOK, integration.published())
 }
 
 // clearableIntegrationFields are the PATCH fields the API lets a null clear.
