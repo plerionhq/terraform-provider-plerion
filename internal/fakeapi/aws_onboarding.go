@@ -84,7 +84,6 @@ type awsIntegrationRequest struct {
 	EnvironmentID               string `json:"environmentId"`
 	InstanceProfileARN          string `json:"instanceProfileArn"`
 	KMSKeyAccessMode            string `json:"kmsKeyAccessMode"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode"`
 	ServiceAccountID            string `json:"serviceAccountId"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn"`
 	ServiceAccountType          string `json:"serviceAccountType"`
@@ -114,9 +113,6 @@ type awsState struct {
 	serviceAccounts    map[string]*ServiceAccount
 	regions            map[string]*ServiceAccountRegion
 	notReadySeen       map[string]bool
-	// earlierNameUses counts requests that used cwppKMSAccessMode or the
-	// /v1/tenant/service-accounts path without /aws, which provider 0.2.0 sends.
-	earlierNameUses int
 }
 
 func newAWSState() awsState {
@@ -186,31 +182,6 @@ func (s *Server) AWSCounts() (integrations, creates, serviceAccounts, regions in
 	return len(s.aws.integrations), s.aws.integrationCreates, len(s.aws.serviceAccounts), len(s.aws.regions)
 }
 
-// EarlierNameUses reports how many requests used the names provider 0.2.0
-// sends: cwppKMSAccessMode, or a service account path without /aws.
-func (s *Server) EarlierNameUses() int {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.aws.earlierNameUses
-}
-
-// readKMSKeyAccessMode reads the KMS mode under either name, as Plerion does,
-// and refuses both names with different values.
-func (s *Server) readKMSKeyAccessMode(response http.ResponseWriter, current, earlier string) (string, bool) {
-	if earlier != "" {
-		s.aws.earlierNameUses++
-	}
-	if current != "" && earlier != "" && current != earlier {
-		writeCodedError(response, http.StatusBadRequest, "KmsKeyAccessModeConflict",
-			"kmsKeyAccessMode and cwppKMSAccessMode are the same setting. Send only kmsKeyAccessMode.")
-		return "", false
-	}
-	if current != "" {
-		return current, true
-	}
-	return earlier, true
-}
-
 // handleAWSOnboarding answers the tenant and AWS onboarding routes, and
 // reports whether the request was one of them.
 func (s *Server) handleAWSOnboarding(response http.ResponseWriter, request *http.Request, segments []string) bool {
@@ -230,10 +201,6 @@ func (s *Server) handleAWSOnboarding(response http.ResponseWriter, request *http
 		s.routeAWSIntegrations(response, request, rest[2:])
 	case len(rest) >= 2 && rest[0] == "service-accounts" && rest[1] == "aws":
 		s.routeServiceAccounts(response, request, rest[2:])
-	case len(rest) >= 1 && rest[0] == "service-accounts":
-		// The earlier path, which Plerion still answers.
-		s.aws.earlierNameUses++
-		s.routeServiceAccounts(response, request, rest[1:])
 	default:
 		return false
 	}
@@ -290,10 +257,6 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 			return
 		}
 	}
-	kmsKeyAccessMode, ok := s.readKMSKeyAccessMode(response, input.KMSKeyAccessMode, input.CWPPKMSAccessMode)
-	if !ok {
-		return
-	}
 	if !s.assumable(response, input.RoleARN) {
 		return
 	}
@@ -306,7 +269,7 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 		RoleARN:                     input.RoleARN,
 		EnvironmentID:               input.EnvironmentID,
 		InstanceProfileARN:          input.InstanceProfileARN,
-		KMSKeyAccessMode:            kmsKeyAccessMode,
+		KMSKeyAccessMode:            input.KMSKeyAccessMode,
 		ServiceAccountID:            input.ServiceAccountID,
 		ServiceAccountAccessRoleARN: input.ServiceAccountAccessRoleARN,
 		ServiceAccountType:          input.ServiceAccountType,
@@ -347,21 +310,6 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 		writeCodedError(response, http.StatusBadRequest, "BadRequest", "Nothing to update")
 		return
 	}
-	current, currentSent := changes["kmsKeyAccessMode"]
-	earlier, earlierSent := changes["cwppKMSAccessMode"]
-	if (currentSent && current == nil) || (earlierSent && earlier == nil) {
-		writeCodedError(response, http.StatusBadRequest, "BadRequest", "kmsKeyAccessMode can't be null")
-		return
-	}
-	if currentSent || earlierSent {
-		kmsKeyAccessMode, ok := s.readKMSKeyAccessMode(response, valueOf(current), valueOf(earlier))
-		if !ok {
-			return
-		}
-		integration.KMSKeyAccessMode = kmsKeyAccessMode
-		delete(changes, "kmsKeyAccessMode")
-		delete(changes, "cwppKMSAccessMode")
-	}
 
 	// A null clears the setting, where the API allows one.
 	for key, value := range changes {
@@ -388,6 +336,8 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 			integration.EnvironmentID = text
 		case "instanceProfileArn":
 			integration.InstanceProfileARN = text
+		case "kmsKeyAccessMode":
+			integration.KMSKeyAccessMode = text
 		case "serviceAccountId":
 			integration.ServiceAccountID = text
 		case "serviceAccountAccessRoleArn":
@@ -610,11 +560,4 @@ func writeData(response http.ResponseWriter, status int, data any) {
 
 func writeCodedError(response http.ResponseWriter, status int, code, message string) {
 	writeErrors(response, status, map[string]any{"code": code, "message": message})
-}
-
-func valueOf(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
 }

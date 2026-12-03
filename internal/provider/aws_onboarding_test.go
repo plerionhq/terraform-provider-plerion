@@ -64,17 +64,6 @@ resource "plerion_aws_integration" "test" {
 `, roleARN, extra)
 }
 
-// checkOnlyCurrentNames fails if the provider sent cwppKMSAccessMode or used
-// the service account path without /aws, the names provider 0.2.0 sends.
-func checkOnlyCurrentNames(server *fakeapi.Server) resource.TestCheckFunc {
-	return func(_ *terraform.State) error {
-		if uses := server.EarlierNameUses(); uses != 0 {
-			return fmt.Errorf("%d requests used an earlier field name or path", uses)
-		}
-		return nil
-	}
-}
-
 func TestAWSIntegrationLifecycle(t *testing.T) {
 	server := newTestServer(t)
 	const address = "plerion_aws_integration.test"
@@ -117,7 +106,6 @@ func TestAWSIntegrationLifecycle(t *testing.T) {
 					resource.TestCheckResourceAttr(address, "kms_key_access_mode", "SELECTED_KEYS"),
 					resource.TestCheckResourceAttr(address, "instance_profile_arn", "arn:aws:iam::111111111111:instance-profile/PlerionInstanceProfile"),
 					checkAWSCounts(server, 1, 1, 0, 0),
-					checkOnlyCurrentNames(server),
 				),
 			},
 			{
@@ -422,7 +410,6 @@ func TestAWSServiceAccountAndRegion(t *testing.T) {
 					resource.TestCheckResourceAttr(region, "enabled", "false"),
 					resource.TestCheckResourceAttr(region, "template_version", "v1.4.1"),
 					checkAWSCounts(server, 0, 0, 1, 1),
-					checkOnlyCurrentNames(server),
 				),
 			},
 		},
