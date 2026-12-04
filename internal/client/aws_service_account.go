@@ -50,7 +50,7 @@ type AWSServiceAccountRegionInput struct {
 	TemplateVersion  string `json:"templateVersion,omitempty"`
 }
 
-const serviceAccountsPath = "/v1/tenant/service-accounts"
+const serviceAccountsPath = "/v1/tenant/service-accounts/aws"
 
 func serviceAccountPath(accountID string) string {
 	return serviceAccountsPath + "/" + url.PathEscape(accountID)

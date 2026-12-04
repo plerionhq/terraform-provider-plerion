@@ -161,6 +161,37 @@ func TestAWSIntegrationKeepsTheConsoleEnvironment(t *testing.T) {
 	})
 }
 
+// Plerion answers CUSTOMER_MANAGED for a service account it doesn't manage.
+// The configuration leaves service_account_type out, so it stays unset and
+// the integration isn't replaced.
+func TestAWSIntegrationIgnoresCustomerManagedType(t *testing.T) {
+	server := newTestServer(t)
+	const address = "plerion_aws_integration.test"
+	config := providerConfig(server) + `
+resource "plerion_aws_integration" "test" {
+  role_arn                        = "arn:aws:iam::111111111111:role/PlerionRole"
+  service_account_id              = "222222222222"
+  service_account_access_role_arn = "arn:aws:iam::111111111111:role/PlerionServiceAccountAccess"
+}
+`
+
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: testProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config,
+				Check:  resource.TestCheckNoResourceAttr(address, "service_account_type"),
+			},
+			{
+				Config: config,
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
+				},
+			},
+		},
+	})
+}
+
 // A removal that fails in Plerion keeps answering with the integration, so
 // destroy reports it at once instead of waiting out its timeout.
 func TestAWSIntegrationDestroyReportsAFailedRemoval(t *testing.T) {

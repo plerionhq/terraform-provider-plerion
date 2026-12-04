@@ -14,7 +14,7 @@ type AWSIntegration struct {
 	RoleARN                     string `json:"roleArn"`
 	EnvironmentID               string `json:"environmentId,omitempty"`
 	InstanceProfileARN          string `json:"instanceProfileArn,omitempty"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode,omitempty"`
+	KMSKeyAccessMode            string `json:"kmsKeyAccessMode,omitempty"`
 	ServiceAccountID            string `json:"serviceAccountId,omitempty"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn,omitempty"`
 	ServiceAccountType          string `json:"serviceAccountType,omitempty"`
@@ -27,7 +27,7 @@ type AWSIntegrationInput struct {
 	Name                        string `json:"name,omitempty"`
 	EnvironmentID               string `json:"environmentId,omitempty"`
 	InstanceProfileARN          string `json:"instanceProfileArn,omitempty"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode,omitempty"`
+	KMSKeyAccessMode            string `json:"kmsKeyAccessMode,omitempty"`
 	ServiceAccountID            string `json:"serviceAccountId,omitempty"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn,omitempty"`
 	ServiceAccountType          string `json:"serviceAccountType,omitempty"`

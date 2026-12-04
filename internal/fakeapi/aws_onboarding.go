@@ -35,11 +35,20 @@ type AWSIntegration struct {
 	RoleARN                     string `json:"roleArn"`
 	EnvironmentID               string `json:"environmentId,omitempty"`
 	InstanceProfileARN          string `json:"instanceProfileArn,omitempty"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode,omitempty"`
+	KMSKeyAccessMode            string `json:"kmsKeyAccessMode,omitempty"`
 	ServiceAccountID            string `json:"serviceAccountId,omitempty"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn,omitempty"`
 	ServiceAccountType          string `json:"serviceAccountType,omitempty"`
 	Status                      string `json:"status"`
+}
+
+// published is the integration as Plerion answers any caller but provider
+// 0.2.x: a service account that isn't Plerion-managed is CUSTOMER_MANAGED.
+func (i AWSIntegration) published() AWSIntegration {
+	if i.ServiceAccountType == "" && i.ServiceAccountID != "" {
+		i.ServiceAccountType = "CUSTOMER_MANAGED"
+	}
+	return i
 }
 
 // ServiceAccount mirrors the API's AWS service account.
@@ -74,7 +83,7 @@ type awsIntegrationRequest struct {
 	Name                        string `json:"name"`
 	EnvironmentID               string `json:"environmentId"`
 	InstanceProfileARN          string `json:"instanceProfileArn"`
-	CWPPKMSAccessMode           string `json:"cwppKMSAccessMode"`
+	KMSKeyAccessMode            string `json:"kmsKeyAccessMode"`
 	ServiceAccountID            string `json:"serviceAccountId"`
 	ServiceAccountAccessRoleARN string `json:"serviceAccountAccessRoleArn"`
 	ServiceAccountType          string `json:"serviceAccountType"`
@@ -190,8 +199,8 @@ func (s *Server) handleAWSOnboarding(response http.ResponseWriter, request *http
 		writeData(response, http.StatusOK, map[string]string{"externalId": ExternalID})
 	case len(rest) >= 2 && rest[0] == "integrations" && rest[1] == "aws":
 		s.routeAWSIntegrations(response, request, rest[2:])
-	case len(rest) >= 1 && rest[0] == "service-accounts":
-		s.routeServiceAccounts(response, request, rest[1:])
+	case len(rest) >= 2 && rest[0] == "service-accounts" && rest[1] == "aws":
+		s.routeServiceAccounts(response, request, rest[2:])
 	default:
 		return false
 	}
@@ -260,7 +269,7 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 		RoleARN:                     input.RoleARN,
 		EnvironmentID:               input.EnvironmentID,
 		InstanceProfileARN:          input.InstanceProfileARN,
-		CWPPKMSAccessMode:           input.CWPPKMSAccessMode,
+		KMSKeyAccessMode:            input.KMSKeyAccessMode,
 		ServiceAccountID:            input.ServiceAccountID,
 		ServiceAccountAccessRoleARN: input.ServiceAccountAccessRoleARN,
 		ServiceAccountType:          input.ServiceAccountType,
@@ -270,7 +279,7 @@ func (s *Server) createAWSIntegration(response http.ResponseWriter, request *htt
 		integration.Name = accountID
 	}
 	s.aws.integrations[integration.IntegrationID] = &integration
-	writeData(response, http.StatusCreated, integration)
+	writeData(response, http.StatusCreated, integration.published())
 }
 
 func (s *Server) getAWSIntegration(response http.ResponseWriter, id string) {
@@ -284,7 +293,7 @@ func (s *Server) getAWSIntegration(response http.ResponseWriter, id string) {
 		delete(s.aws.integrations, id)
 		delete(s.aws.deleting, id)
 	}
-	writeData(response, http.StatusOK, integration)
+	writeData(response, http.StatusOK, integration.published())
 }
 
 func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http.Request, id string) {
@@ -327,8 +336,8 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 			integration.EnvironmentID = text
 		case "instanceProfileArn":
 			integration.InstanceProfileARN = text
-		case "cwppKMSAccessMode":
-			integration.CWPPKMSAccessMode = text
+		case "kmsKeyAccessMode":
+			integration.KMSKeyAccessMode = text
 		case "serviceAccountId":
 			integration.ServiceAccountID = text
 		case "serviceAccountAccessRoleArn":
@@ -338,7 +347,7 @@ func (s *Server) patchAWSIntegration(response http.ResponseWriter, request *http
 			return
 		}
 	}
-	writeData(response, http.StatusOK, integration)
+	writeData(response, http.StatusOK, integration.published())
 }
 
 // clearableIntegrationFields are the PATCH fields the API lets a null clear.
